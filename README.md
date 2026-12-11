@@ -21,4 +21,4 @@ Per ogni contatto vince la modifica più recente (campo `agg`); le eliminazioni 
 ## Sviluppo
 Nessuna build: file statici. Prova in locale con `py -m http.server 5180` e il finto GitHub
 `node scripts/mock-github.mjs` (token `token-di-prova`, repo `utente/dati`, api `http://127.0.0.1:5190`).
-Ogni push su `main` pubblica su GitHub Pages (Settings → Pages → Deploy from a branch → main / root).
+Ogni push su `main` pubblica su GitHub Pages con il workflow `.github/workflows/pages.yml` (Settings → Pages → Source: GitHub Actions).
