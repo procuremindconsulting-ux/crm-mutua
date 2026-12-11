@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>CRM Mutua</title>
+<meta name="theme-color" content="#17496B">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CRM Mutua">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+ <div class="top">
+  <h1>CRM Mutua</h1>
+  <div class="topr"><button class="sync" id="syncpill" type="button" aria-label="Stato della sincronizzazione"><i></i><span>…</span></button><button class="btn pr" id="newc" type="button">+ Nuovo</button></div>
+ </div>
+ <div class="tabs" role="tablist" id="tabs">
+  <button class="tab" role="tab" data-t="oggi" type="button">Oggi<span class="n" id="n-oggi"></span></button>
+  <button class="tab" role="tab" data-t="piano" type="button">Piano</button>
+  <button class="tab" role="tab" data-t="contatti" type="button">Contatti</button>
+  <button class="tab" role="tab" data-t="smista" type="button">Smista<span class="n" id="n-smista"></span></button>
+  <button class="tab" role="tab" data-t="altro" type="button">Altro</button>
+ </div>
+ <div id="hdr"></div>
+ <div id="tools"></div>
+ <div id="view"><div class="empty"><b>Carico i contatti…</b></div></div>
+</div>
+<div id="layer"></div>
+<div id="toast" class="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
