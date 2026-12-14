@@ -221,7 +221,7 @@ function viewAltro(){
    '<div class="st">'+esc(SY.msg||"")+(SY.last?" · ultima "+new Date(SY.last).toLocaleString("it-IT",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"")+'</div>'+
    '<div class="btns" style="justify-content:flex-start"><button class="btn pr" type="button" id="scon">'+(sc.token?"Salva e sincronizza":"Collega")+'</button>'+(sc.token?'<button class="btn" type="button" id="snow">Sincronizza ora</button><button class="btn dg" type="button" id="soff">Scollega</button>':'')+'</div></div>'+
   '<div class="box set"><h2>Dati</h2><div class="hint">'+S.all.size+' contatti su questo dispositivo.</div>'+
-   '<div class="btns" style="justify-content:flex-start"><button class="btn" type="button" id="bexp">Scarica una copia (JSON)</button><label class="btn" style="display:inline-flex;align-items:center">Carica una copia<input id="bimp" type="file" accept=".json,application/json" hidden></label><button class="btn" type="button" id="paste">Incolla contatti</button></div></div>'+
+   '<div class="btns" style="justify-content:flex-start"><button class="btn" type="button" id="bexp">Scarica una copia (JSON)</button><label class="btn" style="display:inline-flex;align-items:center">Carica una copia<input id="bimp" type="file" accept=".json,application/json" hidden></label><button class="btn pr" type="button" id="paste">Ricevi dal CRM in Claude</button></div></div>'+
   '<div class="box set"><h2>Installare sul telefono</h2><div class="hint">iPhone: apri questa pagina in Safari, tocca Condividi e poi “Aggiungi alla schermata Home”. Android: in Chrome, menu ⋮ e “Installa app”. Si apre a tutto schermo e funziona anche senza rete.</div></div>';
 }
 function renderTools(){
@@ -333,8 +333,9 @@ async function importData(data){
   put.forEach(c=>S.all.set(c.id,c));await IDB.write(put);if(put.length)dirty();renderTools();renderData();
   return {add,upn};
 }
-function openPaste(){
-  $("layer").innerHTML='<div class="ov" id="pov"><div class="sh" role="dialog" aria-modal="true" aria-label="Incolla contatti"><div class="shh"><div><div class="big">Incolla contatti</div><div class="sub">Incolla il testo copiato nel CRM in Claude con “Copia tutto per l’app”. I contatti già presenti non vengono toccati.</div></div><button class="x" type="button" id="pclose" aria-label="Chiudi">×</button></div><textarea id="ptxt" style="min-height:180px" aria-label="Testo da importare"></textarea><div id="pinfo" class="st"></div><div class="btns"><button class="btn pr" type="button" id="pgo">Importa</button></div></div></div>';
+async function openPaste(){
+  try{const t=navigator.clipboard&&navigator.clipboard.readText?await navigator.clipboard.readText():"";if(t&&/^\s*[\[{]/.test(t)){const r=await importData(JSON.parse(t));toast(r.add||r.upn?"Dal CRM in Claude: "+r.add+" nuovi, "+r.upn+" aggiornati":"Nessuna novità dal CRM in Claude");return}}catch(e){}
+  $("layer").innerHTML='<div class="ov" id="pov"><div class="sh" role="dialog" aria-modal="true" aria-label="Incolla contatti"><div class="shh"><div><div class="big">Incolla contatti</div><div class="sub">Nel CRM in Claude premi “Sincronizza con l’app”, poi incolla qui. Aggiunge i contatti nuovi e aggiorna quelli cambiati là più di recente che qui.</div></div><button class="x" type="button" id="pclose" aria-label="Chiudi">×</button></div><textarea id="ptxt" style="min-height:180px" aria-label="Testo da importare"></textarea><div id="pinfo" class="st"></div><div class="btns"><button class="btn pr" type="button" id="pgo">Importa</button></div></div></div>';
   $("pclose").onclick=e=>{e.stopPropagation();$("layer").innerHTML=""};
   $("pgo").onclick=async e=>{e.stopPropagation();const info=$("pinfo");
     try{const r=await importData(JSON.parse($("ptxt").value));info.textContent="Fatto: "+r.add+" contatti aggiunti"+(r.upn?", "+r.upn+" aggiornati":"")+".";toast("Importati "+r.add+" contatti")}
