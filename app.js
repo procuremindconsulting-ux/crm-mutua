@@ -133,15 +133,25 @@ function callsByDay(){
   });
   return D;
 }
+const ESHORT={ap:"Appuntamento",in:"Interessato",rc:"Da richiamare",al:"",ni:"Non interessato",nr:"Non risponde"};
+function callsOn(d){ // contatti con una telefonata registrata quel giorno, i più recenti prima
+  const out=[];
+  S.all.forEach(c=>{const L=(c.log||[]).filter(e=>e.tipo==="Telefonata"&&e.d===d);if(!L.length)return;let k="nr";L.forEach(e=>{const x=esito(e.t);if(ERANK[x]<ERANK[k])k=x});out.push({c,k,txt:L.map(e=>e.t).join(" · ")})});
+  return out.sort((a,b)=>(b.c.agg||"")>(a.c.agg||"")?1:-1);
+}
+function callsListHTML(d,emptyT){
+  const L=callsOn(d);if(!L.length)return '<div class="list"><div class="empty">'+(emptyT||"Nessuna telefonata registrata.")+'</div></div>';
+  return '<div class="list">'+L.map(x=>{const c=x.c;return rowHTML(c,(ESHORT[x.k]?'<span class="st'+(x.k==="ap"||x.k==="in"?" ok":"")+'">'+ESHORT[x.k]+'</span>':'')+(c.piano===d?'<span class="st">del piano</span>':''),"",x.txt)}).join("")+'</div>';
+}
 const weekStart=s=>addDays(s,-((parse(s).getDay()+6)%7));
 function sumDays(D,from,to){const r={n:0,ris:0,app:0,es:{},giorni:0};Object.keys(D).forEach(d=>{if(d<from||d>to)return;const x=D[d];r.n+=x.n;r.ris+=x.ris;r.app+=x.app;Object.keys(x.es).forEach(k=>{r.es[k]=(r.es[k]||0)+x.es[k]})});for(let d=from;d<=to;d=addDays(d,1))if(isCallDay(d))r.giorni++;return r}
 const pct=(a,b)=>b?Math.round(a/b*100)+"%":"–";
 const plural=(n,one,many)=>n+" "+(n===1?one:many);
 
 /* ---------- viste ---------- */
-function rowHTML(c,right,cls){
+function rowHTML(c,right,cls,txt){
   const l=last(c);
-  const tx=[c.azienda,c.prossimo||(l?l.t:"")].filter(Boolean).join(" · ");
+  const tx=txt!=null?txt:[c.azienda,c.prossimo||(l?l.t:"")].filter(Boolean).join(" · ");
   return '<div class="row'+(cls?" "+cls:"")+'" data-id="'+esc(c.id)+'" tabindex="0" role="button"><span class="nm">'+esc(c.nome||"Senza nome")+'</span><span class="rt">'+(right||"")+'</span><span class="tx">'+esc(tx)+'</span></div>';
 }
 function listHTML(L,right,emptyT,cls){return L.length?'<div class="list">'+L.map(c=>rowHTML(c,right?right(c):badge(c),cls)).join("")+'</div>':'<div class="list"><div class="empty">'+emptyT+'</div></div>'}
@@ -155,7 +165,7 @@ function viewOggi(){
     h+='<div class="hero ac"><div class="big">Pianifica le telefonate</div><div class="sub">'+p.length+' contatti da chiamare: '+n1+' della colonna 1, poi '+(p.length-n1)+' agenzie. '+S.cfg.quota+' al giorno, '+S.cfg.giorni.map(x=>WD[x]).join(" ")+'.</div><div><button class="btn pr" type="button" data-act="plan">Pianifica</button></div></div>';
   }else if(isCallDay(t)){
     const x=callsByDay()[t]||{n:0,ris:0,app:0},q=S.cfg.quota;
-    h+='<div class="hero"><div class="cntr"><div class="big"><span class="num">'+x.n+'</span> di '+q+' telefonate oggi</div><button class="lnk" type="button" data-act="stat">Statistiche</button></div><div class="bar" role="progressbar" aria-label="Telefonate di oggi" aria-valuenow="'+x.n+'" aria-valuemin="0" aria-valuemax="'+q+'"><i style="width:'+Math.min(100,Math.round(x.n/q*100))+'%"></i></div><div class="sub">'+fl(t)+(x.n?' · '+plural(x.ris,"risposta","risposte")+(x.app?' · '+plural(x.app,"appuntamento","appuntamenti"):''):'')+' · piano di oggi: '+g.done.length+' fatte su '+tot+(g.folToday.length?', più '+g.folToday.length+' follow-up':'')+'</div></div>';
+    h+='<div class="hero"><div class="cntr"><div class="big"><span class="num">'+x.n+'</span> di '+q+' telefonate oggi</div><button class="lnk" type="button" data-act="stat">Statistiche</button></div><div class="bar" role="progressbar" aria-label="Telefonate di oggi" aria-valuenow="'+x.n+'" aria-valuemin="0" aria-valuemax="'+q+'"><i style="width:'+Math.min(100,Math.round(x.n/q*100))+'%"></i></div><div class="sub">'+(x.n?plural(x.ris,"risposta","risposte")+' · '+plural(x.app,"appuntamento","appuntamenti")+'<br>':'')+(g.todo.length||g.folToday.length?'Ancora da fare oggi: '+[g.todo.length?plural(g.todo.length,"telefonata del piano","telefonate del piano"):"",g.folToday.length?plural(g.folToday.length,"follow-up","follow-up"):""].filter(Boolean).join(" e "):'Niente altro in programma per oggi')+'</div>'+(x.n?'<div><button class="btn sm" type="button" data-act="seedone" aria-expanded="'+S.showDone+'">'+(S.showDone?'Nascondi le telefonate fatte':'Vedi '+(x.n===1?'la telefonata fatta':'le '+x.n+' telefonate fatte'))+'</button></div>':'')+'</div>'+(x.n&&S.showDone?'<div class="sec" id="fatte"><div class="sech"><h2>Telefonate fatte oggi</h2><small>'+x.n+'</small></div>'+callsListHTML(t)+'</div>':'');
   }else{
     const x=callsByDay()[t];
     h+='<div class="hero"><div class="big">Oggi niente telefonate in piano</div><div class="sub">'+(x&&x.n?'Ne hai fatte comunque '+x.n+'. ':'')+'Il prossimo giorno di telefonate è '+fl(nextCallDay(t,false))+'.</div></div>';
@@ -165,9 +175,8 @@ function viewOggi(){
     h+='<div class="hero warn"><div class="big">'+(g.late.length+g.lateF.length)+' da controllare</div><div class="sub">Telefonate non segnate come fatte nei giorni scorsi'+(g.lateF.length?' e follow-up scaduti':'')+'. Aggiorna quelle già fatte o chiamale, poi premi Ripianifica: le altre passano ai prossimi giorni.</div><div><button class="btn pr" type="button" data-act="plan">Ripianifica</button></div></div>';
     h+=listHTML(g.lateF.concat(g.late),lr,"");
   }
-  if(g.folToday.length)h+=sec("Follow-up di oggi",g.folToday.length,listHTML(g.folToday,c=>'<span class="dt">oggi</span>'+callBtn(c),""));
+  if(g.folToday.length)h+=sec("Follow-up di oggi",g.folToday.length,listHTML(g.folToday,c=>((c.log||[]).some(e=>e.d===t&&e.tipo==="Telefonata")?'<span class="st">già sentito oggi</span>':'<span class="dt">oggi</span>')+callBtn(c),""));
   if(g.planned&&(g.todo.length||g.done.length))h+=sec("Telefonate di oggi",g.todo.length+" da fare",listHTML(g.todo,c=>callBtn(c)+badge(c),'<b>Fatte tutte</b>Ottimo lavoro.'));
-  if(g.done.length)h+='<div class="sec"><div class="sech"><h2>Fatte oggi</h2><small><button class="lnk" type="button" data-act="toggledone">'+(S.showDone?"nascondi":"mostra "+g.done.length)+'</button></small></div>'+(S.showDone?listHTML(g.done,c=>'<span class="st">'+esc(c.stato||"")+'</span>',"","done"):"")+'</div>';
   h+=sec("Follow-up nei prossimi 14 giorni",g.next.length,listHTML(g.next,c=>'<span class="dt">'+fl(c.quando)+'</span>','Nessun follow-up con data nelle prossime due settimane.'));
   h+=sec("In corso, senza data",g.open.length+" · prima chi senti da più tempo",listHTML(g.open,c=>{const l=last(c);return '<span class="st">'+esc(c.stato)+(l&&l.d?" · "+days(l.d)+" gg fa":"")+'</span>'},'Nessun contatto in corso senza data.'));
   return h;
@@ -268,7 +277,7 @@ function viewStat(){
   const rd=d=>{const x=D[d]||{n:0,ris:0,app:0};return fl(d)+": "+plural(x.n,"telefonata","telefonate")+(x.n?", "+plural(x.ris,"risposta","risposte")+", "+plural(x.app,"appuntamento","appuntamenti"):"")+(isCallDay(d)?" · obiettivo "+q:" · giorno fuori piano")};
   h+='<div class="sec"><div class="sech"><h2>Telefonate al giorno</h2><small>ultimi '+ds.length+' giorni di telefonate</small></div><div class="chart"><div class="plot"><span class="yl" style="bottom:100%">'+top+'</span><span class="yl" style="bottom:0">0</span><div class="ql" style="bottom:'+(q/top*100)+'%"><span>obiettivo '+q+'</span></div><div class="cols">'+
    ds.map(d=>{const n=(D[d]||{n:0}).n;return '<button type="button" class="cb'+(d===t?" now":"")+'" data-cd="'+d+'" aria-label="'+esc(rd(d))+'"><i style="height:'+(n/top*100)+'%"></i></button>'}).join("")+
-   '</div></div><div class="xl">'+ds.map(d=>'<span'+(d===t?' class="now"':'')+'>'+(+d.slice(8))+'</span>').join("")+'</div><div class="ro" id="chro" aria-live="polite">'+esc(rd(ds[ds.length-1]||t))+'</div></div></div>';
+   '</div></div><div class="xl">'+ds.map(d=>'<span'+(d===t?' class="now"':'')+'>'+(+d.slice(8))+'</span>').join("")+'</div><div class="ro" id="chro" aria-live="polite">'+esc(rd(ds[ds.length-1]||t))+'</div></div><div id="chlist" data-d="'+(ds[ds.length-1]||t)+'">'+callsListHTML(ds[ds.length-1]||t,"Nessuna telefonata registrata in questo giorno.")+'</div></div>';
   // settimane
   const W=[];for(let w=ws,i=0;i<8;i++,w=addDays(w,-7)){const r=sumDays(D,w,addDays(w,6));if(addDays(w,6)<first)break;W.push([w,r])}
   h+='<div class="sec"><div class="sech"><h2>Settimane</h2><small>dal lunedì</small></div><div class="list"><table class="tab2"><thead><tr><th>Settimana</th><th>Telefonate</th><th>Obiettivo</th><th>Risposte</th><th>Appunt.</th></tr></thead><tbody>'+
@@ -510,7 +519,7 @@ $("view").addEventListener("click",e=>{
   if(b){
     const act=b.dataset.act;
     if(act==="plan"){ripianifica();return}
-    if(act==="toggledone"){S.showDone=!S.showDone;renderView();return}
+    if(act==="seedone"){S.showDone=!S.showDone;renderView();return}
     if(act==="settings"){setTab("altro");return}
     if(act==="stat"){setTab("stat");return}
     if(b.dataset.per){S.per=b.dataset.per;renderView();return}
@@ -535,7 +544,7 @@ $("view").addEventListener("change",async e=>{
   if(e.target.id==="quota"){const n=Math.max(1,Math.min(200,Math.round(+e.target.value||30)));setCfg({quota:n});toast(n+" telefonate al giorno")}
   if(e.target.id==="bimp"&&e.target.files[0]){try{const r=await importData(JSON.parse(await e.target.files[0].text()));toast("Copia caricata: "+r.add+" aggiunti, "+r.upn+" aggiornati")}catch(x){toast("File non valido")}}
 });
-function chartRead(d){const el=$("chro"),b=document.querySelector('.cb[data-cd="'+d+'"]');if(!el||!b)return;el.textContent=b.getAttribute("aria-label");document.querySelectorAll(".cb.sel").forEach(x=>x.classList.remove("sel"));b.classList.add("sel")}
+function chartRead(d){const el=$("chro"),b=document.querySelector('.cb[data-cd="'+d+'"]');if(!el||!b)return;el.textContent=b.getAttribute("aria-label");const li=$("chlist");if(li&&li.dataset.d!==d){li.dataset.d=d;li.innerHTML=callsListHTML(d,"Nessuna telefonata registrata in questo giorno.")}document.querySelectorAll(".cb.sel").forEach(x=>x.classList.remove("sel"));b.classList.add("sel")}
 $("view").addEventListener("pointerover",e=>{const b=e.target.closest(".cb");if(b)chartRead(b.dataset.cd)});
 $("view").addEventListener("focusin",e=>{const b=e.target.closest(".cb");if(b)chartRead(b.dataset.cd)});
 $("cntpill").addEventListener("click",()=>setTab("stat"));

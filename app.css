@@ -193,3 +193,5 @@ details.day .list{border:0;border-radius:0}
  .sync span{display:none}.sync{padding:4px 9px}.cnt .co{display:none}.top{flex-wrap:nowrap}
  .tab .n{display:block;margin:0;font-size:12px;line-height:1.1}
 }
+.st.ok{color:var(--c1i);font-weight:600}
+#chlist{margin-top:6px}

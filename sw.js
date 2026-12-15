@@ -1,5 +1,5 @@
 // Cache "network first": online prende l'ultima versione, offline usa la copia salvata. I dati stanno in IndexedDB.
-const CACHE='crm-mutua-v4';
+const CACHE='crm-mutua-v5';
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE).then(c=>c.addAll(['./','index.html','app.js','app.css','manifest.webmanifest','icon.svg','icon-180.png','icon-192.png','icon-512.png'])).catch(()=>{}))});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{
