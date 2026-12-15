@@ -16,7 +16,7 @@ const DEFCFG={quota:30,giorni:[2,3,4,5],esclusi:["2026-12-25","2027-01-01","2027
 const REPO_DEF="procuremindconsulting-ux/crm-mutua-dati";
 const FILE="contatti.json";
 
-const S={all:new Map(),cfg:Object.assign({},DEFCFG),tomb:{},tab:"oggi",q:"",col:"*",st:"*",cer:"*",sort:"ord",shown:80,skip:new Set(),scer:"*",open:null,edit:false,del:false,showDone:false,loaded:false,lastCall:null,qtipo:"Telefonata"};
+const S={all:new Map(),cfg:Object.assign({},DEFCFG),tomb:{},tab:"oggi",q:"",col:"*",st:"*",cer:"*",sort:"ord",shown:80,skip:new Set(),scer:"*",open:null,edit:false,del:false,showDone:false,loaded:false,lastCall:null,qtipo:"Telefonata",per:"sett"};
 try{const t=localStorage.getItem("crm.tab");if(t)S.tab=t}catch(e){}
 
 /* ---------- utilità ---------- */
@@ -118,6 +118,26 @@ function agenda(){
   };
 }
 
+/* ---------- statistiche ----------
+   Una telefonata = un contatto con almeno una riga "Telefonata" in quel giorno (due righe lo stesso giorno contano una volta).
+   L'esito è quello della riga migliore del giorno: gli esiti rapidi si riconoscono dall'inizio del testo. */
+const ESITI=[["ap","Appuntamento fissato"],["in","Interessato"],["rc","Da richiamare"],["al","Altro, scritto a mano"],["ni","Non interessato"],["nr","Non risponde"]];
+const ERANK={ap:0,in:1,rc:2,al:3,ni:4,nr:5};
+function esito(t){const s=String(t||"");for(const [k,l] of ESITI)if(k!=="al"&&s.startsWith(l))return k;return "al"}
+function callsByDay(){
+  const D={};
+  S.all.forEach(c=>{
+    const per={};
+    (c.log||[]).forEach(e=>{if(e.tipo!=="Telefonata"||!e.d)return;const k=esito(e.t),p=per[e.d];per[e.d]=p&&ERANK[p]<=ERANK[k]?p:k});
+    Object.keys(per).forEach(d=>{const k=per[d],x=D[d]||(D[d]={n:0,ris:0,app:0,es:{}});x.n++;if(k!=="nr")x.ris++;if(k==="ap")x.app++;x.es[k]=(x.es[k]||0)+1});
+  });
+  return D;
+}
+const weekStart=s=>addDays(s,-((parse(s).getDay()+6)%7));
+function sumDays(D,from,to){const r={n:0,ris:0,app:0,es:{},giorni:0};Object.keys(D).forEach(d=>{if(d<from||d>to)return;const x=D[d];r.n+=x.n;r.ris+=x.ris;r.app+=x.app;Object.keys(x.es).forEach(k=>{r.es[k]=(r.es[k]||0)+x.es[k]})});for(let d=from;d<=to;d=addDays(d,1))if(isCallDay(d))r.giorni++;return r}
+const pct=(a,b)=>b?Math.round(a/b*100)+"%":"–";
+const plural=(n,one,many)=>n+" "+(n===1?one:many);
+
 /* ---------- viste ---------- */
 function rowHTML(c,right,cls){
   const l=last(c);
@@ -134,9 +154,11 @@ function viewOggi(){
     const p=arr().filter(inPool),n1=p.filter(c=>c.col==="1").length;
     h+='<div class="hero ac"><div class="big">Pianifica le telefonate</div><div class="sub">'+p.length+' contatti da chiamare: '+n1+' della colonna 1, poi '+(p.length-n1)+' agenzie. '+S.cfg.quota+' al giorno, '+S.cfg.giorni.map(x=>WD[x]).join(" ")+'.</div><div><button class="btn pr" type="button" data-act="plan">Pianifica</button></div></div>';
   }else if(isCallDay(t)){
-    h+='<div class="hero"><div class="big">'+g.done.length+' fatte su '+tot+'</div><div class="sub">Telefonate di oggi, '+fl(t)+(g.folToday.length?' · più '+g.folToday.length+' follow-up':'')+'</div><div class="bar"><i style="width:'+(tot?Math.round(g.done.length/tot*100):0)+'%"></i></div></div>';
+    const x=callsByDay()[t]||{n:0,ris:0,app:0},q=S.cfg.quota;
+    h+='<div class="hero"><div class="cntr"><div class="big"><span class="num">'+x.n+'</span> di '+q+' telefonate oggi</div><button class="lnk" type="button" data-act="stat">Statistiche</button></div><div class="bar" role="progressbar" aria-label="Telefonate di oggi" aria-valuenow="'+x.n+'" aria-valuemin="0" aria-valuemax="'+q+'"><i style="width:'+Math.min(100,Math.round(x.n/q*100))+'%"></i></div><div class="sub">'+fl(t)+(x.n?' · '+plural(x.ris,"risposta","risposte")+(x.app?' · '+plural(x.app,"appuntamento","appuntamenti"):''):'')+' · piano di oggi: '+g.done.length+' fatte su '+tot+(g.folToday.length?', più '+g.folToday.length+' follow-up':'')+'</div></div>';
   }else{
-    h+='<div class="hero"><div class="big">Oggi niente telefonate</div><div class="sub">Il prossimo giorno di telefonate è '+fl(nextCallDay(t,false))+'.</div></div>';
+    const x=callsByDay()[t];
+    h+='<div class="hero"><div class="big">Oggi niente telefonate in piano</div><div class="sub">'+(x&&x.n?'Ne hai fatte comunque '+x.n+'. ':'')+'Il prossimo giorno di telefonate è '+fl(nextCallDay(t,false))+'.</div></div>';
   }
   if(g.late.length||g.lateF.length){
     const lr=c=>'<span class="dt late">'+(c.piano&&pending(c)&&c.piano<t?"prevista "+fs(c.piano):"follow-up "+fs(c.quando))+'</span>'+callBtn(c);
@@ -224,6 +246,48 @@ function viewAltro(){
    '<div class="btns" style="justify-content:flex-start"><button class="btn" type="button" id="bexp">Scarica una copia (JSON)</button><label class="btn" style="display:inline-flex;align-items:center">Carica una copia<input id="bimp" type="file" accept=".json,application/json" hidden></label><button class="btn pr" type="button" id="paste">Ricevi dal CRM in Claude</button></div></div>'+
   '<div class="box set"><h2>Installare sul telefono</h2><div class="hint">iPhone: apri questa pagina in Safari, tocca Condividi e poi “Aggiungi alla schermata Home”. Android: in Chrome, menu ⋮ e “Installa app”. Si apre a tutto schermo e funziona anche senza rete.</div></div>';
 }
+function viewStat(){
+  const t=today(),D=callsByDay(),q=S.cfg.quota,A=arr();
+  const oggi=D[t]||{n:0,ris:0,app:0,es:{}};
+  const ws=weekStart(t),sett=sumDays(D,ws,addDays(ws,6)),ms=t.slice(0,8)+"01",d0=parse(t),mese=sumDays(D,ms,iso(new Date(d0.getFullYear(),d0.getMonth()+1,0)));
+  const p30=sumDays(D,addDays(t,-29),t),p28=sumDays(D,addDays(t,-28),addDays(t,-1));
+  const tile=(lab,val,sub)=>'<div class="tile"><span class="tl">'+lab+'</span><b>'+val+'</b><span class="ts">'+sub+'</span></div>';
+  let h='<div class="hero ac"><div class="big"><span class="num">'+oggi.n+'</span> '+(oggi.n===1?"telefonata":"telefonate")+' oggi</div>'+
+   (isCallDay(t)?'<div class="bar" role="progressbar" aria-label="Telefonate di oggi" aria-valuenow="'+oggi.n+'" aria-valuemin="0" aria-valuemax="'+q+'"><i style="width:'+Math.min(100,Math.round(oggi.n/q*100))+'%"></i></div>':'')+
+   '<div class="sub">'+(isCallDay(t)?'Obiettivo '+q+(oggi.n>=q?': raggiunto':': ne mancano '+(q-oggi.n)):'Oggi non è un giorno di telefonate')+(oggi.n?' · '+plural(oggi.ris,"risposta","risposte")+' · '+plural(oggi.app,"appuntamento","appuntamenti"):'')+'</div></div>';
+  h+='<div class="tiles">'+
+   tile("Questa settimana",sett.n,"obiettivo "+(sett.giorni*q)+" · "+plural(sett.app,"appuntamento","appuntamenti"))+
+   tile("Questo mese",mese.n,"obiettivo "+(mese.giorni*q)+" · "+plural(mese.app,"appuntamento","appuntamenti"))+
+   tile("Media al giorno",p28.giorni?(Math.round(p28.n/p28.giorni*10)/10).toLocaleString("it-IT"):"–","nei giorni di telefonate delle ultime 4 settimane, oggi escluso")+
+   tile("Rispondono",pct(p30.ris,p30.n),p30.n?p30.ris+" su "+p30.n+" negli ultimi 30 giorni":"nessuna telefonata negli ultimi 30 giorni")+
+   '</div>';
+  // telefonate al giorno: gli ultimi 20 giorni di telefonate (più quelli in cui hai chiamato fuori piano)
+  const first=Object.keys(D).sort()[0]||t; // prima telefonata registrata: niente colonne vuote prima
+  const ds=[];for(let d=t,i=0;ds.length<20&&i<200&&d>=first;i++,d=addDays(d,-1))if(isCallDay(d)||D[d])ds.unshift(d);
+  const max=Math.max(q,...ds.map(d=>(D[d]||{n:0}).n)),top=Math.ceil(max/10)*10;
+  const rd=d=>{const x=D[d]||{n:0,ris:0,app:0};return fl(d)+": "+plural(x.n,"telefonata","telefonate")+(x.n?", "+plural(x.ris,"risposta","risposte")+", "+plural(x.app,"appuntamento","appuntamenti"):"")+(isCallDay(d)?" · obiettivo "+q:" · giorno fuori piano")};
+  h+='<div class="sec"><div class="sech"><h2>Telefonate al giorno</h2><small>ultimi '+ds.length+' giorni di telefonate</small></div><div class="chart"><div class="plot"><span class="yl" style="bottom:100%">'+top+'</span><span class="yl" style="bottom:0">0</span><div class="ql" style="bottom:'+(q/top*100)+'%"><span>obiettivo '+q+'</span></div><div class="cols">'+
+   ds.map(d=>{const n=(D[d]||{n:0}).n;return '<button type="button" class="cb'+(d===t?" now":"")+'" data-cd="'+d+'" aria-label="'+esc(rd(d))+'"><i style="height:'+(n/top*100)+'%"></i></button>'}).join("")+
+   '</div></div><div class="xl">'+ds.map(d=>'<span'+(d===t?' class="now"':'')+'>'+(+d.slice(8))+'</span>').join("")+'</div><div class="ro" id="chro" aria-live="polite">'+esc(rd(ds[ds.length-1]||t))+'</div></div></div>';
+  // settimane
+  const W=[];for(let w=ws,i=0;i<8;i++,w=addDays(w,-7)){const r=sumDays(D,w,addDays(w,6));if(addDays(w,6)<first)break;W.push([w,r])}
+  h+='<div class="sec"><div class="sech"><h2>Settimane</h2><small>dal lunedì</small></div><div class="list"><table class="tab2"><thead><tr><th>Settimana</th><th>Telefonate</th><th>Obiettivo</th><th>Risposte</th><th>Appunt.</th></tr></thead><tbody>'+
+   W.map(([w,r])=>'<tr'+(w===ws?' class="now"':'')+'><td>'+(w===ws?"Questa":"dal "+fs(w))+'</td><td>'+r.n+'</td><td>'+(r.giorni*q)+'</td><td>'+r.ris+'</td><td>'+r.app+'</td></tr>').join("")+
+   '</tbody></table></div></div>';
+  // esiti nel periodo scelto
+  const P={oggi:["Oggi",t,t],sett:["Settimana",ws,t],mese:["Mese",ms,t],tutto:["Tutto","0000",t]},pr=P[S.per]?S.per:"sett",E=sumDays(D,P[pr][1],P[pr][2]);
+  const hbar=(lab,n,tot)=>'<div class="hb"><span class="hl">'+esc(lab)+'</span><span class="ht"><i style="width:'+(tot?n/tot*100:0)+'%"></i></span><b>'+n+'</b></div>';
+  h+='<div class="sec"><div class="sech"><h2>Com\'è andata</h2><small>'+plural(E.n,"telefonata","telefonate")+'</small></div><div class="chips">'+Object.keys(P).map(k=>'<button class="chip" type="button" data-per="'+k+'" aria-pressed="'+(k===pr)+'">'+P[k][0]+'</button>').join("")+'</div>'+
+   '<div class="box">'+(E.n?ESITI.map(([k,l])=>hbar(l,E.es[k]||0,E.n)).join(""):'<div class="st">Nessuna telefonata registrata in questo periodo.</div>')+'</div></div>';
+  // la lista: avanzamento e stati
+  const L=A.filter(c=>c.col==="1"||(isAg(c)&&!c.col)),chiamati=L.filter(c=>(c.log||[]).some(e=>e.tipo==="Telefonata")).length,ld=lastPlanDay();
+  const st={};L.forEach(c=>{const k=c.stato||"Senza stato";st[k]=(st[k]||0)+1});
+  h+='<div class="sec"><div class="sech"><h2>La tua lista</h2><small>colonna 1 e agenzie · '+L.length+' contatti</small></div><div class="box">'+
+   '<div class="goal"><span>Chiamati almeno una volta: <b>'+chiamati+'</b> su '+L.length+' ('+pct(chiamati,L.length)+')</span></div><div class="bar"><i style="width:'+(L.length?chiamati/L.length*100:0)+'%"></i></div>'+
+   (ld?'<div class="st" style="white-space:normal">Con il piano attuale finisci le telefonate '+fl(ld)+'.</div>':'')+
+   ["Senza stato"].concat(STATI).filter(k=>st[k]).map(k=>hbar(k,st[k],L.length)).join("")+'</div></div>';
+  return h;
+}
 function renderTools(){
   document.querySelectorAll(".tab").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.t===S.tab)));
   $("tools").innerHTML=!S.all.size?"":S.tab==="contatti"?toolsContatti():S.tab==="smista"?toolsSmista():"";
@@ -232,11 +296,11 @@ function renderView(){
   const v=$("view");
   if(!S.loaded){v.innerHTML='<div class="list"><div class="empty"><b>Carico i contatti…</b></div></div>';return}
   if(!S.all.size&&S.tab!=="altro"){v.innerHTML='<div class="hero ac"><div class="big">Nessun contatto su questo dispositivo</div><div class="sub">Collega la sincronizzazione GitHub per scaricare i contatti, oppure incolla quelli copiati dal CRM in Claude.</div><div><button class="btn pr" type="button" data-act="settings">Vai alle impostazioni</button></div></div>';return}
-  v.innerHTML=S.tab==="contatti"?viewContatti():S.tab==="smista"?viewSmista():S.tab==="piano"?viewPiano():S.tab==="altro"?viewAltro():viewOggi();
+  v.innerHTML=S.tab==="contatti"?viewContatti():S.tab==="smista"?viewSmista():S.tab==="piano"?viewPiano():S.tab==="altro"?viewAltro():S.tab==="stat"?viewStat():viewOggi();
 }
 function renderData(){
   renderHdr();
-  if(S.all.size){const g=agenda();const n=g.todo.length+g.folToday.length+g.late.length+g.lateF.length;$("n-oggi").textContent=n?" "+n:"";$("n-smista").textContent=" "+arr().filter(c=>!c.col&&!isAg(c)).length}
+  if(S.all.size){const g=agenda();const n=g.todo.length+g.folToday.length+g.late.length+g.lateF.length;$("n-oggi").textContent=n?" "+n:"";$("n-smista").textContent=" "+arr().filter(c=>!c.col&&!isAg(c)).length;const x=callsByDay()[today()];$("cntpill").querySelector("b").textContent=x?x.n:0;$("cntpill").querySelector("small").textContent=isCallDay(today())?"/"+S.cfg.quota:"";$("cntpill").hidden=false}
   const ae=document.activeElement;
   if(ae&&ae.closest&&ae.closest("#view")&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName))return; // non interrompere chi scrive
   renderView();
@@ -448,6 +512,9 @@ $("view").addEventListener("click",e=>{
     if(act==="plan"){ripianifica();return}
     if(act==="toggledone"){S.showDone=!S.showDone;renderView();return}
     if(act==="settings"){setTab("altro");return}
+    if(act==="stat"){setTab("stat");return}
+    if(b.dataset.per){S.per=b.dataset.per;renderView();return}
+    if(b.dataset.cd){chartRead(b.dataset.cd);return}
     if(b.id==="more"){S.shown+=80;renderView();return}
     if(b.dataset.open){openSheet(b.dataset.open);return}
     if(b.dataset.pick){const c=queue()[0];if(!c)return;const m=val("smot");const p={col:b.dataset.pick};if(m)p[b.dataset.pick==="2"?"motivo":"note"]=b.dataset.pick==="2"?m:[c.note,m].filter(Boolean).join(" · ");upd(c.id,p);toast(c.nome+" → "+b.dataset.pick);return}
@@ -468,6 +535,10 @@ $("view").addEventListener("change",async e=>{
   if(e.target.id==="quota"){const n=Math.max(1,Math.min(200,Math.round(+e.target.value||30)));setCfg({quota:n});toast(n+" telefonate al giorno")}
   if(e.target.id==="bimp"&&e.target.files[0]){try{const r=await importData(JSON.parse(await e.target.files[0].text()));toast("Copia caricata: "+r.add+" aggiunti, "+r.upn+" aggiornati")}catch(x){toast("File non valido")}}
 });
+function chartRead(d){const el=$("chro"),b=document.querySelector('.cb[data-cd="'+d+'"]');if(!el||!b)return;el.textContent=b.getAttribute("aria-label");document.querySelectorAll(".cb.sel").forEach(x=>x.classList.remove("sel"));b.classList.add("sel")}
+$("view").addEventListener("pointerover",e=>{const b=e.target.closest(".cb");if(b)chartRead(b.dataset.cd)});
+$("view").addEventListener("focusin",e=>{const b=e.target.closest(".cb");if(b)chartRead(b.dataset.cd)});
+$("cntpill").addEventListener("click",()=>setTab("stat"));
 $("view").addEventListener("keydown",e=>{if(e.key==="Enter"){const r=e.target.closest(".row");if(r)openSheet(r.dataset.id)}});
 $("layer").addEventListener("click",sheetClick);
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&S.open)closeSheet()});
