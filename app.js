@@ -300,7 +300,7 @@ function renderView(){
 }
 function renderData(){
   renderHdr();
-  if(S.all.size){const g=agenda();const n=g.todo.length+g.folToday.length+g.late.length+g.lateF.length;$("n-oggi").textContent=n?" "+n:"";$("n-smista").textContent=" "+arr().filter(c=>!c.col&&!isAg(c)).length;const x=callsByDay()[today()];$("cntpill").querySelector("b").textContent=x?x.n:0;$("cntpill").querySelector("small").textContent=isCallDay(today())?"/"+S.cfg.quota:"";$("cntpill").hidden=false}
+  if(S.all.size){$("n-smista").textContent=" "+arr().filter(c=>!c.col&&!isAg(c)).length;const x=callsByDay()[today()];$("cntpill").querySelector("b").textContent=x?x.n:0;$("cntpill").querySelector("small").textContent=isCallDay(today())?"/"+S.cfg.quota:"";$("cntpill").hidden=false}
   const ae=document.activeElement;
   if(ae&&ae.closest&&ae.closest("#view")&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName))return; // non interrompere chi scrive
   renderView();
