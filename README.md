@@ -14,7 +14,8 @@ Per ogni contatto vince la modifica più recente (campo `agg`); le eliminazioni 
 - **Pianifica / Ripianifica**: prima le telefonate non fatte dei giorni scorsi, poi quelle già in piano,
   poi i nuovi contatti: colonna 1 nell'ordine della lista, poi le agenzie per priorità e potenziale.
   I follow-up con data occupano posti nella giornata; quelli scaduti passano al primo giorno utile.
-- Una telefonata è fatta quando il contatto ha una riga di storico dalla data in piano in poi.
+- Una telefonata è fatta quando il contatto ha una riga di storico dalla data in piano in poi (esclusi i prossimi passi).
+- Il prossimo passo salvato entra nello storico con tipo "Prossimo passo"; archiviato diventa "Fatto" con la data. Nessuno dei due conta come contatto avvenuto.
 - Esiti rapidi nella scheda: Non risponde (richiamo al prossimo giorno di telefonate), Da richiamare,
   Interessato, Appuntamento fissato, Non interessato.
 

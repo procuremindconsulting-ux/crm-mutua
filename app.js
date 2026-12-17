@@ -33,7 +33,10 @@ const days=s=>Math.round((parse(today())-parse(s))/864e5);
 const now=()=>new Date().toISOString();
 function toast(t){const el=$("toast");el.textContent=t;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>{el.hidden=true},3200)}
 const arr=()=>[...S.all.values()];
-const last=c=>(c.log&&c.log[0])||null;
+/* nello storico ci sono anche i prossimi passi: "Prossimo passo" = da fare, "Fatto" = archiviato. Non sono contatti avvenuti. */
+const PP="Prossimo passo",PF="Fatto";
+const isPasso=e=>e.tipo===PP||e.tipo===PF;
+const last=c=>(c.log||[]).find(e=>!isPasso(e))||null;
 const isAg=c=>c.canale==="agenzie";
 function badge(c){if(isAg(c)&&!c.col)return '<span class="badge b0">Agenzia</span>';const k=c.col||"0";return '<span class="badge b'+k+'">'+(c.col?esc(c.col+" · "+COLS[c.col]):"Da decidere")+'</span>'}
 function firstTel(c){const t=String(c.tel||"").split("/")[0].replace(/whatsapp/i,"").trim();let d=t.replace(/[^\d+]/g,"");if(d.startsWith("+"))d=d.slice(1);else if(d.startsWith("00"))d=d.slice(2);else if(/^3\d{8,9}$/.test(d))d="39"+d;return {raw:t,dial:t.replace(/[^\d+]/g,""),wa:d}}
@@ -69,7 +72,7 @@ function setCfg(p){S.cfg=Object.assign({},S.cfg,p,{agg:now()});IDB.set("cfg",S.c
 const closed=c=>CHIUSI.includes(c.stato)||c.col==="2"||c.col==="3"||c.col==="4";
 const isCallDay=d=>S.cfg.giorni.includes(parse(d).getDay())&&!S.cfg.esclusi.includes(d);
 function nextCallDay(from,incl){let d=incl?from:addDays(from,1);for(let i=0;i<400;i++){if(isCallDay(d))return d;d=addDays(d,1)}return d}
-const fatta=c=>!!c.piano&&(c.log||[]).some(e=>(e.d||"")>=c.piano);
+const fatta=c=>!!c.piano&&(c.log||[]).some(e=>!isPasso(e)&&(e.d||"")>=c.piano);
 const pending=c=>!!c.piano&&!fatta(c)&&!closed(c);
 const followDue=c=>!!c.quando&&!closed(c);
 function prio(c){const m=/Priorità ([ABC])/.exec(c.note||"");const p=/potenziale (\d+)/.exec(c.note||"");return [m?"ABC".indexOf(m[1]):3,p?-+p[1]:0]}
@@ -321,16 +324,20 @@ function openSheet(id,isNew,tipo){S.open=id;S.edit=!!isNew;S.del=false;S.qtipo=t
 function closeSheet(){S.open=null;$("layer").innerHTML=""}
 function fld(id,lab,v,type,w){return '<div class="f'+(w?" w":"")+'"><label for="'+id+'">'+lab+'</label>'+(type==="area"?'<textarea id="'+id+'">'+esc(v)+'</textarea>':'<input id="'+id+'" type="'+(type||"text")+'" value="'+esc(v)+'" autocomplete="off">')+'</div>'}
 const QUICK=[["nr","Non risponde",""],["rc","Da richiamare",""],["in","Interessato","yes"],["ap","Appuntamento fissato","yes"],["ni","Non interessato","no"]];
-function renderSheet(){
+const DRAFT=["l_t","l_d","p_t","p_d"];
+const isDraft=id=>{const el=$(id);return !!el&&el.value!==el.defaultValue};
+function renderSheet(saved){
   const c=S.all.get(S.open);if(!c){closeSheet();return}
+  const sh=document.querySelector(".sh[data-id]"),keep={};
+  if(sh&&sh.dataset.id===c.id)DRAFT.forEach(id=>{if(isDraft(id)&&!(saved||[]).includes(id))keep[id]=$(id).value});
   const tel=firstTel(c),mail=firstMail(c),t=today();
   const acts=(tel.dial?'<a href="tel:'+esc(tel.dial)+'" data-call="'+esc(c.id)+'">Chiama<small>'+esc(tel.raw)+'</small></a>':'')+(tel.wa.length>=11?'<a href="https://wa.me/'+esc(tel.wa)+'" target="_blank" rel="noopener">WhatsApp<small>apre la chat</small></a>':'')+(mail?'<a href="mailto:'+esc(mail)+'">Mail<small>'+esc(mail)+'</small></a>':'');
   const seg=[["1","1 · Io"],["2","2 · No"],["3","3 · Paolo"],["4","4 · Silvio"],["","Da decidere"]].map(k=>'<button type="button" class="k'+(k[0]||"0")+'" aria-pressed="'+((c.col||"")===k[0])+'" data-scol="'+k[0]+'">'+k[1]+'</button>').join("");
-  const log=(c.log||[]).map((e,i)=>'<div class="ev"><span class="d">'+(e.d?fs(e.d):"–")+'</span><span class="t">'+esc(e.t)+(e.tipo&&e.tipo!=="Nota"?' <small>· '+esc(e.tipo)+'</small>':'')+'</span><button type="button" data-dlog="'+i+'" aria-label="Togli questa riga">×</button></div>').join("");
+  const log=(c.log||[]).map((e,i)=>'<div class="ev'+(e.tipo===PP?" pp":e.tipo===PF?" pf":"")+'"><span class="d">'+(e.d?fs(e.d):"–")+'</span><span class="t">'+(isPasso(e)?'<button type="button" class="ckb" data-ck="'+i+'" aria-pressed="'+(e.tipo===PF)+'" aria-label="Passo fatto"><i class="ck">'+(e.tipo===PF?"✓":"")+'</i></button>':'')+esc(e.t)+(e.tipo&&e.tipo!=="Nota"&&e.tipo!==PF?' <small>· '+esc(e.tipo)+'</small>':'')+'</span><button type="button" data-dlog="'+i+'" aria-label="Togli questa riga">×</button></div>').join("");
   const plan=c.piano&&!closed(c)?'<div class="st">'+(fatta(c)?"Telefonata in piano il "+fs(c.piano)+": fatta":"In piano per "+fl(c.piano))+'</div>':'';
   const dati=S.edit?'<div class="box"><h2>Dati</h2><div class="g2">'+fld("e_nome","Nome",c.nome,"text",true)+fld("e_az","Azienda / ruolo",c.azienda)+fld("e_cer","Cerchia",c.cerchia)+fld("e_tel","Telefono",c.tel,"tel")+fld("e_mail","Email",c.email,"email")+fld("e_mot","Motivo (colonna 2) / nota breve",c.motivo,"text",true)+fld("e_note","Note",c.note,"area",true)+'</div><div class="btns"><button class="btn" type="button" id="ecanc">Annulla</button><button class="btn pr" type="button" id="esave">Salva dati</button></div></div>'
    :'<div class="box"><div class="sech"><h2>Dati</h2><button class="btn sm" type="button" id="eopen">Modifica</button></div><dl class="kv">'+[["Telefono",c.tel],["Email",c.email],["Cerchia",c.cerchia],["Motivo",c.motivo],["Note",c.note]].filter(x=>x[1]).map(x=>'<dt>'+x[0]+'</dt><dd>'+esc(x[1])+'</dd>').join("")+'</dl></div>';
-  $("layer").innerHTML='<div class="ov" id="ov"><div class="sh" role="dialog" aria-modal="true" aria-label="'+esc(c.nome)+'">'+
+  $("layer").innerHTML='<div class="ov" id="ov"><div class="sh" data-id="'+esc(c.id)+'" role="dialog" aria-modal="true" aria-label="'+esc(c.nome)+'">'+
   '<div class="shh"><div><div class="big">'+esc(c.nome||"Nuovo contatto")+'</div><div class="sub">'+esc([c.azienda,c.cerchia].filter(Boolean).join(" · "))+'</div>'+plan+'</div><button class="x" type="button" id="close" aria-label="Chiudi">×</button></div>'+
   (acts?'<div class="acts">'+acts+'</div>':'')+
   '<div class="box"><h2>Com\'è andata</h2><div class="quick">'+QUICK.map(q=>'<button type="button" class="'+q[2]+'" data-quick="'+q[0]+'">'+q[1]+'</button>').join("")+'</div>'+
@@ -340,27 +347,69 @@ function renderSheet(){
   '<div class="btns"><button class="btn pr" type="button" id="lsave">Registra</button></div></div>'+
   '<div class="box"><h2>Prossimo passo (follow-up)</h2><div class="g2">'+fld("p_t","Cosa fare",c.prossimo,"area",true)+'<div class="f"><label for="p_d">Quando</label><input id="p_d" type="date" value="'+esc(c.quando||"")+'"></div>'+
   '<div class="f"><label for="p_st">Stato</label><select id="p_st" style="width:100%"><option value="">Nessuno</option>'+STATI.map(s=>'<option'+(c.stato===s?" selected":"")+'>'+esc(s)+'</option>').join("")+'</select></div></div>'+
-  '<div class="btns">'+(c.prossimo||c.quando?'<button class="btn" type="button" id="pdone">Fatto, togli</button>':'')+'<button class="btn pr" type="button" id="psave">Salva</button></div></div>'+
+  '<div class="btns">'+(c.prossimo||c.quando?'<button class="btn" type="button" id="pdone">Fatto, archivia</button>':'')+'<button class="btn pr" type="button" id="psave">Salva</button></div></div>'+
   '<div class="box"><h2>Colonna</h2><div class="seg">'+seg+'</div></div>'+
   '<div class="box"><h2>Storico</h2>'+(log?'<div class="log">'+log+'</div>':'<div class="st">Nessun contatto registrato.</div>')+'</div>'+
   dati+
   '<div class="btns"><button class="btn dg" type="button" id="del">'+(S.del?"Conferma: elimina "+esc(c.nome):"Elimina contatto")+'</button></div>'+
   '</div></div>';
+  Object.keys(keep).forEach(id=>{$(id).value=keep[id]});
 }
 function val(id){const el=$(id);return el?el.value.trim():""}
 function addLog(c,e){return [e].concat(c.log||[]).sort((a,b)=>(b.d||"")>(a.d||"")?1:(b.d||"")<(a.d||"")?-1:0)}
+/* ---------- prossimo passo nello storico ---------- */
+const passo=s=>String(s||"").replace(/^(Richiamare \(non rispondeva\) · )+/,"").trim();
+const passoAuto=s=>/^(Richiamare( \(non rispondeva\))?)?$/.test(s);
+const passoRiga=e=>e.t.replace(/ \(per il \d\d\/\d\d\)$/,"");
+const passoTesto=(x,q)=>x+(q?" (per il "+fs(q)+")":"");
+const passoIdx=(log,x)=>log.findIndex(e=>e.tipo===PP&&passoRiga(e)===x);
+function logPasso(log,x,quando){ // stesso testo: aggiorna la data; testo ritoccato in giornata: corregge la riga; altrimenti riga nuova
+  let i=passoIdx(log,x);
+  if(i<0)i=log.findIndex(e=>{if(e.tipo!==PP||e.d!==today())return false;const r=passoRiga(e);return x.includes(r)||r.includes(x)});
+  const t=passoTesto(x,quando);
+  if(i<0)return addLog({log},{d:today(),tipo:PP,t});
+  const n=log.slice();n[i]={d:n[i].d,tipo:PP,t};return n;
+}
+function keepPasso(c){const log=c.log||[],x=passo(c.prossimo);return passoAuto(x)||passoIdx(log,x)>=0?log:logPasso(log,x,c.quando)}
+function savePasso(c){
+  const testo=val("p_t"),quando=val("p_d"),x=passo(testo),old=passo(c.prossimo);
+  let log=old&&x.includes(old)?c.log||[]:keepPasso(c);
+  if(x)log=logPasso(log,x,quando);
+  upd(c.id,{prossimo:testo,quando,stato:val("p_st"),log});renderSheet(["p_t","p_d"]);toast(x?"Salvato, anche nello storico":"Salvato");
+}
+function archiviaPasso(c){
+  const scritto=val("p_t"),usa=!c.prossimo||scritto.includes(c.prossimo)?scritto:c.prossimo,x=passo(usa);
+  let log=c.log||[];
+  if(x){
+    let i=passoIdx(log,x);if(i<0)i=passoIdx(log,passo(c.prossimo));
+    const t=passoTesto(x,c.quando)+" · fatto il "+fs(today());
+    if(i<0)log=addLog({log},{d:today(),tipo:PF,t});else{log=log.slice();log[i]={d:log[i].d,tipo:PF,t}}
+  }
+  upd(c.id,{prossimo:"",quando:"",log});renderSheet(["p_t","p_d"]);
+  if(scritto&&scritto!==usa){$("p_t").value=scritto;toast("Archiviato. Ora salva il nuovo passo")}else toast(x?"Archiviato nello storico":"Follow-up chiuso");
+}
+function spuntaPasso(c,i){ // casella nello storico; se è il passo attuale lo chiude anche nella scheda
+  const log=(c.log||[]).slice(),e=log[i];if(!e||!isPasso(e))return;
+  const p={log};
+  if(e.tipo===PP){
+    if(passoRiga(e)===passo(c.prossimo)){p.prossimo="";p.quando=""}
+    log[i]={d:e.d,tipo:PF,t:e.t+" · fatto il "+fs(today())};
+  }else log[i]={d:e.d,tipo:PP,t:e.t.replace(/ · fatto il \d\d\/\d\d$/,"")};
+  upd(c.id,p);renderSheet();toast(e.tipo===PP?"Segnato come fatto":"Rimesso da fare nello storico");
+}
 function quick(c,k){
   const t=today(),d=val("l_d")||t,extra=val("l_t"),tipo=(document.querySelector('#tipi [aria-pressed=true]')||{}).dataset.tipo||"Telefonata";
   const q=QUICK.find(x=>x[0]===k);const txt=q[1]+(extra?" – "+extra:"");
-  const p={log:addLog(c,{d,tipo,t:txt})};
+  const p={log:addLog({log:k==="rc"||k==="ni"?keepPasso(c):c.log},{d,tipo,t:txt})};
   const nx=nextCallDay(t,false);
-  if(k==="nr"){p.stato=c.stato&&c.stato!=="Da chiamare"?c.stato:"Da chiamare";p.prossimo="Richiamare (non rispondeva)"+(c.prossimo&&!/^Richiamare/.test(c.prossimo)?" · "+c.prossimo:"");p.quando=nx}
+  if(k==="nr"){p.stato=c.stato&&c.stato!=="Da chiamare"?c.stato:"Da chiamare";const x=passo(c.prossimo);p.prossimo="Richiamare (non rispondeva)"+(passoAuto(x)?"":" · "+x);p.quando=nx}
   else if(k==="rc"){p.stato=INCORSO.includes(c.stato)?c.stato:"Chiamato";p.prossimo=extra||"Richiamare";p.quando=c.quando&&c.quando>t?c.quando:nx}
   else if(k==="in"){p.stato=INCORSO.includes(c.stato)?c.stato:"Chiamato"}
   else if(k==="ap"){p.stato="Appuntamento fissato"}
   else if(k==="ni"){p.stato="Non interessato";p.quando="";p.prossimo="";if(!c.motivo)p.motivo="Non interessato"+(extra?": "+extra:"")}
   upd(c.id,p);
-  if(k==="ap"||k==="rc"){renderSheet();const el=$("p_d");if(el){el.focus();el.scrollIntoView({block:"center"})}toast(k==="ap"?"Segna data e luogo nel prossimo passo":"Richiamo il "+fs(p.quando)+": cambia la data se serve");return}
+  if(k==="ap"||k==="rc"){renderSheet(["l_t","l_d"]);const el=$("p_d");if(el){el.focus();el.scrollIntoView({block:"center"})}toast(k==="ap"?"Segna data e luogo nel prossimo passo":"Richiamo il "+fs(p.quando)+": cambia la data se serve");return}
+  if(isDraft("p_t")&&val("p_t")){renderSheet(["l_t","l_d"]);$("p_t").scrollIntoView({block:"center"});toast("Registrato. Ora salva il prossimo passo");return}
   if(k==="nr")toast("Non risponde: lo richiami "+fl(nx));else toast("Registrato");
   closeSheet();
 }
@@ -380,10 +429,11 @@ function sheetClick(e){
     if(!t){toast("Scrivi com'è andata, o usa un esito rapido");return}
     const p={log:addLog(c,{d,tipo,t})};
     if(st)p.stato=st;else if((tipo==="Telefonata"||tipo==="Incontro")&&(!c.stato||c.stato==="Da chiamare"))p.stato=tipo==="Incontro"?"Incontrato":"Chiamato";
-    upd(c.id,p);renderSheet();toast("Registrato");return}
+    upd(c.id,p);renderSheet(["l_t","l_d"]);toast("Registrato");return}
+  if(b.dataset.ck!==undefined){spuntaPasso(c,+b.dataset.ck);return}
   if(b.dataset.dlog!==undefined){const log=(c.log||[]).slice();log.splice(+b.dataset.dlog,1);upd(c.id,{log});renderSheet();return}
-  if(b.id==="psave"){upd(c.id,{prossimo:val("p_t"),quando:val("p_d"),stato:val("p_st")});renderSheet();toast("Salvato");return}
-  if(b.id==="pdone"){upd(c.id,{prossimo:"",quando:""});renderSheet();toast("Follow-up tolto");return}
+  if(b.id==="psave"){savePasso(c);return}
+  if(b.id==="pdone"){archiviaPasso(c);return}
   if(b.id==="eopen"){S.edit=true;renderSheet();return}
   if(b.id==="ecanc"){S.edit=false;renderSheet();return}
   if(b.id==="esave"){upd(c.id,{nome:val("e_nome")||c.nome,azienda:val("e_az"),cerchia:val("e_cer"),tel:val("e_tel"),email:val("e_mail"),motivo:val("e_mot"),note:val("e_note")});S.edit=false;renderSheet();toast("Dati salvati");return}
